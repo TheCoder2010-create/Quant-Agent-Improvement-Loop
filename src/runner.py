@@ -106,7 +106,7 @@ async def run_sdk_agent(dataset_dir: Path, output_dir: Path, question: str, mode
             qbt = workspace / "data" / "tools" / ("qbt.exe" if os.name == "nt" else "qbt")
             subprocess.run([str(qbt), "--help"], cwd=workspace, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             prompt = f"{agent_config.build_instructions()}\n\nAnswer this question using the mounted data/ directory:\n{question}\n\nWrite all required artifacts under outputs/."
-            prompt += "\n\nExecution order: first create strategy.py and signals.csv, then run qbt and create backtest_results.json/equity_curve.csv. Only after those exist, complete the report, citations, evidence table, and validators. Do not spend turns rereading the full prices.csv; use shell summaries and the Rust tools."
+            prompt += "\n\nExecution order: first create strategy.py and signals.csv, then run qbt and create backtest_results.json/equity_curve.csv. Only after those exist, complete the report, citations, evidence table, and validators. Do not spend turns rereading the full prices.csv; use shell summaries and the Rust tools. Exact staged paths are required: prices are at data/dataroom/prices.csv, costs at data/dataroom/cost_model.md, and runtime binaries at data/tools/qbt.exe and data/tools/qcheck.exe. Use those exact paths for every validator; do not use data/prices.csv."
             command = [
                 "codex", "exec",
                 "--sandbox", "workspace-write",
