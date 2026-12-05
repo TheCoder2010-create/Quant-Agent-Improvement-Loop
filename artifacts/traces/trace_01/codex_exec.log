@@ -93,3 +93,8 @@ Write all required artifacts under outputs/.
 
 Execution order: first create strategy.py and signals.csv, then run qbt and create backtest_results.json/equity_curve.csv. Only after those exist, complete the report, citations, evidence table, and validators. Do not spend turns rereading the full prices.csv; use shell summaries and the Rust tools. Exact staged paths are required: prices are at data/dataroom/prices.csv, costs at data/dataroom/cost_model.md, and runtime binaries at data/tools/qbt.exe and data/tools/qcheck.exe. Use those exact paths for every validator; do not use data/prices.csv.
 2026-12-05T08:24:47.557774Z ERROR codex_skills_extension::loader::host: skills scan reached its traversal limit (root: file:///C:/Users/ASUS/.agents/skills)
+warning: Exceeded skills context budget. All skill descriptions were removed and 330 additional skills were not included in the model-visible skills list.
+hook: SessionStart
+hook: SessionStart Failed
+codex
+I’ll build the signal artifacts first from the mounted data, then run the required backtest and validators. I’ll keep all claims tied to `data/` or generated outputs and will stop only when every validator returns `passed: true`.

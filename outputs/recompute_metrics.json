@@ -1,0 +1,13 @@
+{
+  "details": {
+    "recomputed": {
+      "gross_sharpe": 0.25801171466716827,
+      "max_drawdown": -0.5201143870758189,
+      "net_sharpe": -2.512410200866294,
+      "turnover": 1322.4999999999989
+    },
+    "tolerance": 0.02
+  },
+  "issues": [],
+  "passed": true
+}

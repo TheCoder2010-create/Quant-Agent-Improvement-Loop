@@ -1,0 +1,10 @@
+{
+  "details": {
+    "correction_detected": true,
+    "tested_count": 50
+  },
+  "issues": [
+    "best-of-N claim detected"
+  ],
+  "passed": false
+}

@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use qcore::sharpe_ratio;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -68,18 +68,20 @@ fn check_lookahead(strategy: &Path, prices: &Path, n_cuts: usize) -> Result<Valu
     let source = fs::read_to_string(prices)?;
     let lines: Vec<&str> = source.lines().collect();
     anyhow::ensure!(lines.len() > 2, "prices input has too few rows");
+    let dates: Vec<String> = lines.iter().skip(1).filter_map(|line| line.split(',').next()).map(str::to_string).collect::<BTreeSet<_>>().into_iter().collect();
     let root = std::env::temp_dir().join(format!("qcheck-lookahead-{}", std::process::id()));
     fs::create_dir_all(&root)?;
     let full_output = root.join("full_signals.csv");
     run_strategy(strategy, prices, &full_output)?;
     let full = read_signals(&full_output)?;
-    let cuts = n_cuts.max(1).min(lines.len() - 1);
+    let cuts = n_cuts.max(1).min(dates.len());
     let mut issues = Vec::new();
     for i in 0..cuts {
-        let row_count = 2 + ((lines.len() - 2) * (i + 1) / cuts);
+        let cut_date = &dates[((dates.len() - 1) * (i + 1) / cuts).min(dates.len() - 1)];
         let truncated = root.join(format!("prices_{i}.csv"));
         let output = root.join(format!("signals_{i}.csv"));
-        fs::write(&truncated, lines[..row_count].join("\n") + "\n")?;
+        let kept = lines.iter().skip(1).filter(|line| line.split(',').next().is_some_and(|date| date <= cut_date)).copied().collect::<Vec<_>>();
+        fs::write(&truncated, std::iter::once(lines[0]).chain(kept).collect::<Vec<_>>().join("\n") + "\n")?;
         run_strategy(strategy, &truncated, &output)?;
         let cut = read_signals(&output)?;
         for (key, weight) in cut { if full.get(&key).copied() != Some(weight) { issues.push(format!("signal changed before cut {i}: {key:?}")); } }

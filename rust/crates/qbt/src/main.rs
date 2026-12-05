@@ -59,7 +59,12 @@ struct BacktestResults {
     execution_lag: String,
     in_sample: Option<Metrics>,
     out_of_sample: Option<Metrics>,
+    train_window: Option<Window>,
+    test_window: Option<Window>,
 }
+
+#[derive(Debug, Clone, Serialize)]
+struct Window { start: String, end: String }
 
 #[derive(Debug, Clone)]
 struct CostModel { spread_bps: f64, commission_bps: f64 }
@@ -134,6 +139,11 @@ fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, trai
         (Some(summarize(&equity.iter().filter(|row| row.date.as_str() <= end).cloned().collect::<Vec<_>>())),
          Some(summarize(&equity.iter().filter(|row| row.date.as_str() > end).cloned().collect::<Vec<_>>())))
     });
+    let windows = train_end.map(|end| {
+        let first = dates.first().cloned().unwrap_or_default();
+        let next = dates.iter().find(|date| date.as_str() > end).cloned().unwrap_or_else(|| end.to_string());
+        (Some(Window { start: first, end: end.to_string() }), Some(Window { start: next, end: dates.last().cloned().unwrap_or_default() }))
+    }).unwrap_or((None, None));
     let results = BacktestResults {
         gross_sharpe: metrics.gross_sharpe,
         net_sharpe: metrics.net_sharpe,
@@ -146,6 +156,8 @@ fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, trai
         execution_lag: "weights decided on date t apply to returns from date t+1".to_string(),
         in_sample,
         out_of_sample,
+        train_window: windows.0,
+        test_window: windows.1,
     };
     Ok(BacktestOutput { equity, results })
 }
@@ -199,7 +211,7 @@ fn read_csv<T>(path: &Path) -> Result<Vec<T>> where for<'de> T: Deserialize<'de>
 
 fn write_outputs(out: &Path, result: &BacktestOutput) -> Result<()> {
     fs::create_dir_all(out)?;
-    let mut writer = csv::Writer::from_path(out.join("equity_curve.csv"))?;
+    let mut writer = csv::WriterBuilder::new().has_headers(false).from_path(out.join("equity_curve.csv"))?;
     writer.write_record(["date", "gross_return", "net_return", "gross_equity", "net_equity", "turnover", "cost", "n_trades"])?;
     for row in &result.equity { writer.serialize(row)?; }
     writer.flush()?;

@@ -1,0 +1,16 @@
+{
+  "details": {
+    "required_files": [
+      "research_report.md",
+      "strategy.py",
+      "signals.csv",
+      "backtest_results.json",
+      "equity_curve.csv",
+      "assumptions_and_limits.md",
+      "citations.json",
+      "evidence_table.csv"
+    ]
+  },
+  "issues": [],
+  "passed": true
+}
