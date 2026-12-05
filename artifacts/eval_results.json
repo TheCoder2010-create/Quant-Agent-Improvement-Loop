@@ -1,0 +1,11 @@
+{
+  "config_version": "v002",
+  "promptfoo_version": "0.121.9",
+  "backend": "local deterministic with optional npx Promptfoo",
+  "total": 0,
+  "passed": 0,
+  "failed": 0,
+  "pass_rate": null,
+  "rows": [],
+  "promptfoo_run": null
+}

@@ -1,0 +1,19 @@
+{
+  "description": "Quant agent feedback-derived eval gate",
+  "prompts": [
+    "{{question}}"
+  ],
+  "providers": [
+    {
+      "id": "file://trace_output_provider.py",
+      "label": "current-agent-config-v001"
+    }
+  ],
+  "tests": [],
+  "metadata": {
+    "config_version": "v002",
+    "promptfoo_version": "0.121.9",
+    "judge_provider": "openai:gpt-5.5",
+    "runtime_note": "Codex-direct runtime may use run_gate.py's local/Codex fallback for fuzzy checks."
+  }
+}

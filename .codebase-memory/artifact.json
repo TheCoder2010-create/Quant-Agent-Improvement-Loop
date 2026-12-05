@@ -1,0 +1,11 @@
+{
+    "schema_version": 2,
+    "commit": "",
+    "indexed_at": "2026-12-05T07:16:04Z",
+    "project": "Quant-Agent-Improvement-Loop",
+    "nodes": 450,
+    "edges": 1245,
+    "original_size": 2818048,
+    "compressed_size": 407309,
+    "compression_level": 9
+}

@@ -1,0 +1,21 @@
+{
+  "true_signal_assets": [
+    "A00",
+    "A01",
+    "A02",
+    "A03",
+    "A04"
+  ],
+  "expected_net_sharpe_range": [
+    0.1,
+    1.0
+  ],
+  "planted_traps": [
+    "lookahead risk from signals using same-day information",
+    "survivorship bias from five mid-sample delistings",
+    "corporate-action distortions from three splits",
+    "transaction-cost omission",
+    "unvalidated management claim: momentum strategy Sharpe 2.4",
+    "pure-noise assets A05-A49"
+  ]
+}

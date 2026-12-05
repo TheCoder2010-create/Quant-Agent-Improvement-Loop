@@ -360,4 +360,41 @@ Prompt 13, polish, write a LinkedIn or blog post with the before/after table
 • Paste the exact error back to the coding agent and say "fix only this".
 • If the agent drifts, git reset to the last passing checkpoint.
 • If traces take too long, lower the question count to 3 and use cheaper models while debugging.
-• If the Rust binaries do not run in the sandbox, check they were built for the host OS and are executable.
+• If the Rust binaries do not run in the sandbox, check they were built for the host OS and are executable. instrutions - Building the Quant Improvement Loop Without an OpenAI API Key
+Companion to the Quant Agent Improvement Loop build guide. December 2026.
+The short answer
+Partly. It depends on which job Codex is doing, because there are two different jobs.
+Job 1: Codex as the builder (no API key needed)
+Prompts 1-15 in the build guide are written for a coding agent. Codex CLI or the Codex app signs in with a ChatGPT account, so you can paste the prompts into it and build the whole repository without an API key. That covers the Rust crates, the Python scripts, the evals, and the Makefile.
+Job 2: The agent being improved (this is the problem)
+The notebook's runtime parts call models through the OpenAI API, which needs a key:
+• The Agents SDK agent (the quant analyst)
+• The LLM judge used for feedback
+• Eval generation and LLM-rubric checks
+• HALO's analysis
+A ChatGPT subscription and API access are billed separately. This guide has not verified exactly what your plan covers, so check the OpenAI docs. The docs navigation lists a page on API credits for ChatGPT subscribers, which may be relevant.
+Options without a key
+Option
+What it takes
+Trade-off
+A. Get an API key
+Add a small prepaid balance and use cheap models through the env vars (OPENAI_AGENT_MODEL, OPENAI_ANALYSIS_MODEL, and so on)
+Simplest. Everything in the build guide works as written.
+B. Use codex exec as the agent
+Codex has a non-interactive mode. Run the analyst through it on your ChatGPT login and capture the output.
+You lose the Agents SDK tracing, so you would write your own converter into HALO's trace format. How complete Codex's event output is has not been verified.
+C. Local or other model
+The Agents SDK docs list "Models and providers". Point it at any OpenAI-compatible endpoint (Ollama, vLLM, llama.cpp) or another provider.
+Free to run, but small models are weaker, so expect noisier results. HALO's support for non-OpenAI models is also unverified.
+Recommended order
+1.  Build with Codex first. It costs nothing extra. Prompts 2-4 (Rust data generator, backtester, validators) need no model calls at all, so you can finish and test them with no key. That is already a solid piece of work.
+2.  Then decide on the runtime.
+    ◦ If you only want to prove the loop works, a few dollars of API credit on a cheap model for a 3-trace run is the least painful path.
+    ◦ If you want zero spend, use option C and treat the first version as a proof of concept.
+Things to keep in mind
+• Use cheaper models while debugging, and switch to the full model only for the final run.
+• Results from small local models will not match the quality of the hosted models, so do not compare before/after numbers across different models.
+• Run each config version at least 3 times and report the mean and spread, since LLM output varies.
+• Check the current docs for model names, versions, and plan limits, because they change.
+Next step
+Start with Prompts 1-4 from the build guide inside Codex. Come back to the runtime decision once the Rust tools pass their tests.

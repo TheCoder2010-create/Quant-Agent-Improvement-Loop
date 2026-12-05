@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+rust/target/
+data/vendor/
+data/real/
+data/dataroom/real/
+data/dataroom/shuffled/
+data/dataroom/planted/
+data/dataroom/*.csv
