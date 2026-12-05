@@ -37,7 +37,13 @@ def main() -> int:
         notes = "; ".join(new.get("issues", [])) or "; ".join(old.get("issues", []))
         lines.append(f"| {key} | {old.get('passed', 'not run')} | {new.get('passed', 'not run')} | {notes} |")
     regression_lines = [f"- `{key}` changed from pass to fail or not-run." for key in regressions] or ["None observed in comparable tests."]
-    lines.extend(["", "## Regressions", "", *regression_lines, "", "## Limitations", "", "Pass rates are not comparable evidence when either version has zero tests. The current artifacts must contain generated traces before claiming a harness improvement.", ""])
+    if (before.get("total") or 0) == 0 or (after.get("total") or 0) == 0:
+        limitation = "Pass rates are not comparable evidence when either version has zero tests. Generate traces before claiming a harness improvement."
+    elif before.get("rows") == after.get("rows"):
+        limitation = "Before and after currently share the same gate rows. Equal pass rates are not evidence of harness improvement until a changed config is regenerated and rescored."
+    else:
+        limitation = "Compare only under the same question bank, scoring backend, and seed/dataroom. LLM/Codex variance can move fuzzy checks without a harness change."
+    lines.extend(["", "## Regressions", "", *regression_lines, "", "## Limitations", "", limitation, ""])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text("\n".join(lines), encoding="utf-8")
     print(args.output)

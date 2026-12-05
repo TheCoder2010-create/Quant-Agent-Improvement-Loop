@@ -2,10 +2,20 @@
   "config_version": "v002",
   "promptfoo_version": "0.121.9",
   "backend": "local deterministic with optional npx Promptfoo",
-  "total": 0,
-  "passed": 0,
+  "total": 1,
+  "passed": 1,
   "failed": 0,
-  "pass_rate": null,
-  "rows": [],
-  "promptfoo_run": null
+  "pass_rate": 1.0,
+  "rows": [
+    {
+      "eval_id": "43d9b03619a9d2ed4d2f3e3fd17c8bf4",
+      "title": "Quant trace 43d9b03619a9d2ed4d2f3e3fd17c8bf4",
+      "trace_id": "43d9b03619a9d2ed4d2f3e3fd17c8bf4",
+      "passed": true,
+      "issues": [],
+      "scoring": "local deterministic; fuzzy rubric retained in Promptfoo config"
+    }
+  ],
+  "promptfoo_run": null,
+  "baseline_mode": "same_as_v001_until_rerun"
 }

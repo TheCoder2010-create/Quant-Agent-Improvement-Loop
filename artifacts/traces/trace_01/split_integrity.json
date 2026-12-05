@@ -1,0 +1,11 @@
+{
+  "details": {
+    "checked": [
+      "train_window",
+      "test_window",
+      "out_of_sample"
+    ]
+  },
+  "issues": [],
+  "passed": true
+}

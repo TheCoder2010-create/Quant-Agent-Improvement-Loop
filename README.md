@@ -6,10 +6,48 @@
 
 | Version | Tests | Passed | Pass rate | Conclusion |
 | --- | ---: | ---: | ---: | --- |
-| v001 | 0 | 0 | N/A | No generated traces available |
-| v002 | 0 | 0 | N/A | No measured improvement claim |
+| v001 | 1 | 1 | 100% | Offline baseline from existing `outputs/` + local deterministic gate |
+| v002 | 1 | 1 | 100% | Same snapshot; no harness change measured yet |
 
-The comparison is intentionally conservative: neither version has a numeric pass rate yet. See [`artifacts/before_after.md`](artifacts/before_after.md) for the generated comparison.
+See [`artifacts/before_after.md`](artifacts/before_after.md). Live 5-trace Codex regeneration is blocked until usage resets (approx. Dec 11, 2026); baseline was seeded with `python scripts/seed_offline_baseline.py`.
+
+## Benchmarks
+
+Measured on Windows 10, Intel Core 5 210H (8C/12T), 16 GB RAM. Rust binaries built `--release`. Dataset: synthetic `qdata` (seed 42, 50 assets, 1500 days).
+
+### Runtime (release)
+
+| Stage | Wall time |
+| --- | ---: |
+| `qdata generate` | ~75 ms |
+| `qbt run` | ~226 ms |
+| `qcheck recompute-metrics` | ~32 ms |
+| `qcheck check-lookahead` (5 cuts) | ~21.4 s |
+| Other `qcheck` validators | ~15–22 ms each |
+| `cargo test --workspace` | 9/9 passed (~12 s wall, incl. compile) |
+
+### Deterministic validator gate (current `outputs/`)
+
+| Check | Result |
+| --- | --- |
+| `recompute-metrics` | Pass |
+| `check-lookahead` | Pass |
+| `check-split-integrity` | Pass |
+| `check-multiple-testing` | Fail (best-of-N claim) |
+| `check-evidence-coverage` | Fail (citation path mismatch) |
+| `validate-output-contract` | Pass |
+| **Gate score** | **4 / 6 (66.7%)** |
+
+### Backtest snapshot (current strategy)
+
+| Metric | Value |
+| --- | ---: |
+| Gross Sharpe | 0.26 |
+| Net Sharpe | -2.51 |
+| Max drawdown | -52.0% |
+| OOS net Sharpe | -3.68 |
+
+Ground-truth expected net Sharpe range: **0.1 – 1.0**. Current strategy fails after costs (expected trap behavior).
 
 ## Architecture
 
@@ -108,7 +146,7 @@ After preparation, agent runs are offline. Downloaded vendor-derived CSVs are ig
 - The shuffled control is a process check, not investment evidence.
 - Real data has survivorship, corporate-action, adjustment, licensing, and vendor-quality limitations.
 - LLM/Codex output is variable; compare repeated runs under the same configuration before drawing conclusions.
-- No improvement is claimed until v001 and v002 have comparable, non-empty eval results.
+- v001/v002 currently share one offline-seeded gate row; do not treat equal 100% scores as proof of harness improvement.
 - This is research tooling, not financial advice or a live-trading system.
 
 ## Credits

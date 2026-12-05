@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "trace_id": "43d9b03619a9d2ed4d2f3e3fd17c8bf4",
+    "trace_label": "trace-01",
+    "question": "Does the 5-day momentum signal have a tradable edge after costs?",
+    "rating": 3,
+    "what_went_wrong": "Thin original report; answer reconstructed from qbt metrics for offline baseline.",
+    "severity": "medium",
+    "reviewer": "offline_seed",
+    "judge_status": "offline_deterministic"
+  }
+]

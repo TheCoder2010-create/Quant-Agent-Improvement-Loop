@@ -1,0 +1,9 @@
+{
+  "details": {
+    "claims": 1
+  },
+  "issues": [
+    "claim 0 cites missing file outputs/backtest_results.json"
+  ],
+  "passed": false
+}

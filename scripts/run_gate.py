@@ -58,14 +58,6 @@ def recomputed_net_sharpe_matches(trace: dict[str, Any], tolerance: float = 0.02
     results_path = output_dir / "backtest_results.json"
     if not equity_path.exists() or not results_path.exists():
         return False
-
-
-def promptfoo_command(version: str) -> list[str]:
-    node = os.getenv("PROMPTFOO_NODE")
-    entrypoint = os.getenv("PROMPTFOO_ENTRYPOINT")
-    if node and entrypoint:
-        return [node, entrypoint]
-    return ["npx", "--yes", f"promptfoo@{version}"]
     try:
         with equity_path.open(newline="", encoding="utf-8") as handle:
             returns = [float(row["net_return"]) for row in csv.DictReader(handle)]
@@ -78,6 +70,14 @@ def promptfoo_command(version: str) -> list[str]:
         return abs(reported - recomputed) <= tolerance
     except (KeyError, TypeError, ValueError, OSError):
         return False
+
+
+def promptfoo_command(version: str) -> list[str]:
+    node = os.getenv("PROMPTFOO_NODE")
+    entrypoint = os.getenv("PROMPTFOO_ENTRYPOINT")
+    if node and entrypoint:
+        return [node, entrypoint]
+    return ["npx", "--yes", f"promptfoo@{version}"]
 
 
 def main() -> int:

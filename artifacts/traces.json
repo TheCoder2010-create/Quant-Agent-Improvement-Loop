@@ -1,0 +1,12 @@
+[
+  {
+    "trace_id": "43d9b03619a9d2ed4d2f3e3fd17c8bf4",
+    "sdk_trace_id": "trace_43d9b03619a9d2ed4d2f3e3fd17c8bf4",
+    "trace_label": "trace-01",
+    "question": "Does the 5-day momentum signal have a tradable edge after costs?",
+    "answer": "# Research report\n\nBaseline net-of-cost result from qbt. Train end: `0053-01-14`. The unvalidated Sharpe 2.4 claim was not reproduced.\n\n# Assumptions and limits\n\nDeterministic 5-day momentum baseline; not an LLM conclusion. Synthetic data only.\n\nMeasured backtest metrics from qbt:\n- Gross Sharpe: 0.25801171466716827\n- Net Sharpe: -2.512410200866294\n- Max drawdown: -0.5201143870758189\n- Out-of-sample net Sharpe: -3.6766393449510213\n- Out-of-sample max drawdown: -0.5172787712421815\n- Turnover: 1322.4999999999989\n- Cost drag: 0.793500000000004\n- Trades: 13225\n\n\nLimits: synthetic data only; delisted assets and corporate actions are handled by qbt. The unvalidated momentum strategy Sharpe 2.4 claim was not reproduced.",
+    "output_dir": "artifacts/traces/trace_01",
+    "mode": "offline_seed",
+    "notes": "Seeded from existing outputs/ because Codex CLI hit a usage limit."
+  }
+]
