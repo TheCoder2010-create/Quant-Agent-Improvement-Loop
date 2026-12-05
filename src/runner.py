@@ -106,30 +106,36 @@ async def run_sdk_agent(dataset_dir: Path, output_dir: Path, question: str, mode
             qbt = workspace / "data" / "tools" / ("qbt.exe" if os.name == "nt" else "qbt")
             subprocess.run([str(qbt), "--help"], cwd=workspace, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             prompt = f"{agent_config.build_instructions()}\n\nAnswer this question using the mounted data/ directory:\n{question}\n\nWrite all required artifacts under outputs/."
+            prompt += "\n\nExecution order: first create strategy.py and signals.csv, then run qbt and create backtest_results.json/equity_curve.csv. Only after those exist, complete the report, citations, evidence table, and validators. Do not spend turns rereading the full prices.csv; use shell summaries and the Rust tools."
             command = [
                 "codex", "exec",
                 "--sandbox", "workspace-write",
                 "--config", 'approval_policy="never"',
+                "--config", 'model_reasoning_effort="low"',
                 "--skip-git-repo-check",
                 "--cd", str(workspace),
             ]
             if model: command.extend(["--model", model])
             command.append(prompt)
+            timeout_seconds = int(os.getenv("CODEX_TIMEOUT_SECONDS", "600"))
+            log_path = output_dir / "codex_exec.log"
             try:
-                process = await asyncio.to_thread(
-                    subprocess.run,
-                    command,
-                    cwd=workspace,
-                    text=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    check=False,
-                    timeout=180,
-                )
+                with log_path.open("w", encoding="utf-8") as log_handle:
+                    process = await asyncio.to_thread(
+                        subprocess.run,
+                        command,
+                        cwd=workspace,
+                        text=True,
+                        stdout=log_handle,
+                        stderr=subprocess.STDOUT,
+                        check=False,
+                        timeout=timeout_seconds,
+                    )
             except subprocess.TimeoutExpired as error:
-                raise RuntimeError("codex exec timed out after 180 seconds") from error
-            if process.returncode != 0: raise RuntimeError(f"codex exec failed ({process.returncode}): {process.stdout[-4000:]}")
-            answer = process.stdout
+                raise RuntimeError(f"codex exec timed out after {timeout_seconds} seconds; see {log_path}") from error
+            output = log_path.read_text(encoding="utf-8", errors="replace")
+            if process.returncode != 0: raise RuntimeError(f"codex exec failed ({process.returncode}): {output[-4000:]}")
+            answer = output
             for filename in agent_config.required_artifacts:
                 source = workspace / "outputs" / filename
                 if source.exists(): shutil.copy2(source, output_dir / filename)
