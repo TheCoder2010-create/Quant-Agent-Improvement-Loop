@@ -8,3 +8,5 @@ data/dataroom/real/
 data/dataroom/shuffled/
 data/dataroom/planted/
 data/dataroom/*.csv
+artifacts/alpha_loop*/
+artifacts/opencode_smoke/

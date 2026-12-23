@@ -210,72 +210,77 @@ def propose_llm_candidate(
     else:
         cmd = ["codex", "exec", "--skip-git-repo-check", prompt]
 
-    t0 = time.perf_counter()
-    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
-    wall = time.perf_counter() - t0
+    last_err = "unknown error"
+    for attempt in range(1, 5):
+        t0 = time.perf_counter()
+        try:
+            proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            last_err = f"timeout on attempt {attempt}"
+            time.sleep(2 ** attempt)
+            continue
+        wall = time.perf_counter() - t0
 
-    text = proc.stdout.strip()
-    tokens_in = 0.0
-    tokens_out = 0.0
-    cost_usd = 0.0
-    if llm_backend == "opencode" and proc.returncode == 0:
-        # opencode --format json emits newline-delimited JSON events; extract assistant text + usage
-        collected: list[str] = []
-        for line in text.splitlines():
-            line = line.strip()
-            if not line.startswith("{"):
-                continue
-            try:
-                ev = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            part = ev.get("part") if isinstance(ev.get("part"), dict) else {}
-            if ev.get("type") == "text" and isinstance(part.get("text"), str):
-                collected.append(part["text"])
-            elif isinstance(ev.get("text"), str):
-                collected.append(ev["text"])
-            tokens = part.get("tokens") or ev.get("tokens") or {}
-            if isinstance(tokens, dict):
-                tokens_in += float(tokens.get("input", 0) or 0)
-                tokens_out += float(tokens.get("output", 0) or 0)
-            if part.get("cost") is not None:
-                cost_usd += float(part["cost"] or 0)
-            elif ev.get("cost") is not None:
-                cost_usd += float(ev["cost"] or 0)
-        if collected:
-            text = "\n".join(collected)
+        text = proc.stdout.strip()
+        tokens_in = 0.0
+        tokens_out = 0.0
+        cost_usd = 0.0
+        if llm_backend == "opencode" and proc.returncode == 0:
+            collected: list[str] = []
+            for line in text.splitlines():
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    ev = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                part = ev.get("part") if isinstance(ev.get("part"), dict) else {}
+                if ev.get("type") == "text" and isinstance(part.get("text"), str):
+                    collected.append(part["text"])
+                elif isinstance(ev.get("text"), str):
+                    collected.append(ev["text"])
+                tokens = part.get("tokens") or ev.get("tokens") or {}
+                if isinstance(tokens, dict):
+                    tokens_in += float(tokens.get("input", 0) or 0)
+                    tokens_out += float(tokens.get("output", 0) or 0)
+                if part.get("cost") is not None:
+                    cost_usd += float(part["cost"] or 0)
+                elif ev.get("cost") is not None:
+                    cost_usd += float(ev["cost"] or 0)
+            if collected:
+                text = "\n".join(collected)
 
-    if proc.returncode == 0:
-        start, end = text.find("{"), text.rfind("}")
-        if start != -1 and end > start:
-            try:
-                raw = json.loads(text[start : end + 1])
-                spec = FactorSpec(
-                    family=str(raw.get("family", "momentum")),
-                    lookback=max(2, min(60, int(raw.get("lookback", 5)))),
-                    top_frac=max(0.05, min(0.30, float(raw.get("top_frac", 0.10)))),
-                    rebalance_days=max(1, min(30, int(raw.get("rebalance_days", 5)))),
-                    long_only=bool(raw.get("long_only", False)),
-                )
-                if spec.key() not in tried:
-                    return spec, {
-                        "wall_sec": wall,
-                        "llm_ok": 1.0,
-                        "tokens_in": tokens_in,
-                        "tokens_out": tokens_out,
-                        "cost_usd": cost_usd,
-                    }
-            except (json.JSONDecodeError, ValueError, TypeError):
-                pass
+        if proc.returncode == 0:
+            start, end = text.find("{"), text.rfind("}")
+            if start != -1 and end > start:
+                try:
+                    raw = json.loads(text[start : end + 1])
+                    spec = FactorSpec(
+                        family=str(raw.get("family", "momentum")),
+                        lookback=max(2, min(60, int(raw.get("lookback", 5)))),
+                        top_frac=max(0.05, min(0.30, float(raw.get("top_frac", 0.10)))),
+                        rebalance_days=max(1, min(30, int(raw.get("rebalance_days", 5)))),
+                        long_only=bool(raw.get("long_only", False)),
+                    )
+                    if spec.key() not in tried:
+                        return spec, {
+                            "wall_sec": wall,
+                            "llm_ok": 1.0,
+                            "tokens_in": tokens_in,
+                            "tokens_out": tokens_out,
+                            "cost_usd": cost_usd,
+                        }
+                    last_err = f"duplicate spec {spec.key()} on attempt {attempt}"
+                except (json.JSONDecodeError, ValueError, TypeError) as exc:
+                    last_err = f"parse error on attempt {attempt}: {exc}"
+            else:
+                last_err = f"no JSON object in output on attempt {attempt}"
+        else:
+            last_err = f"exit {proc.returncode} on attempt {attempt}: {proc.stderr[:200]}"
+        time.sleep(2 ** attempt)
 
-    candidates = [s for s in adaptive_candidate_pool() if s.key() not in tried]
-    return rng.choice(candidates), {
-        "wall_sec": wall,
-        "llm_ok": 0.0,
-        "tokens_in": tokens_in,
-        "tokens_out": tokens_out,
-        "cost_usd": cost_usd,
-    }
+    raise RuntimeError(f"LLM proposal failed after 4 attempts (no silent fallback): {last_err}")
 
 
 def run_search(
