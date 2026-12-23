@@ -205,15 +205,13 @@ def propose_llm_candidate(
         f"Recent in-sample trials: {json.dumps(summary)}\n"
     )
     if llm_backend == "opencode":
-        cmd = ["opencode", "run", "--format", "json", "--archived"]
-        if llm_model:
-            cmd.extend(["--model", llm_model])
-        cmd.append(prompt)
+        model = llm_model or "opencode/deepseek-v4.1-flash-free"
+        cmd = ["opencode", "run", "--standalone", "--model", model, "--format", "json", "--archived", prompt]
     else:
         cmd = ["codex", "exec", "--skip-git-repo-check", prompt]
 
     t0 = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
     wall = time.perf_counter() - t0
 
     text = proc.stdout.strip()
