@@ -406,34 +406,52 @@ def evaluate_logs(log_paths: list[Path], dsr_threshold: float, rng_seed: int = 1
             }
         )
 
-    accept_rate = sum(1 for r in records if r["dsr_passed"]) / max(1, len(records))
+    k_accepted = sum(1 for r in records if r["dsr_passed"])
     rng = random.Random(rng_seed)
-    for r in records:
-        r["random_passed"] = rng.random() < accept_rate
+    chosen_indices = set(rng.sample(range(len(records)), k_accepted)) if k_accepted > 0 else set()
+    for idx, r in enumerate(records):
+        r["random_passed"] = idx in chosen_indices
 
-    def summarize_rule(flag_key: str | None) -> dict[str, object]:
-        none_runs = [r for r in records if r["signal_level"] == "none"]
-        sig_runs = [r for r in records if r["signal_level"] != "none"]
-        accepted = [r for r in records if (True if flag_key is None else r[flag_key])]
+    def summarize_subset(subset: list[dict[str, object]], flag_key: str | None) -> dict[str, object]:
+        none_runs = [r for r in subset if r["signal_level"] == "none"]
+        sig_runs = [r for r in subset if r["signal_level"] != "none"]
+        accepted = [r for r in subset if (True if flag_key is None else r[flag_key])]
         false_disc = sum(1 for r in none_runs if (True if flag_key is None else r[flag_key]))
         true_rec = sum(1 for r in sig_runs if (True if flag_key is None else r[flag_key]))
-        oos_accepted = [r["best_oos_sharpe"] for r in accepted]
+        oos_accepted = [float(r["best_oos_sharpe"]) for r in accepted]
+        oos_overall = [float(r["best_oos_sharpe"]) if (True if flag_key is None else r[flag_key]) else 0.0 for r in subset]
+        n_sub = max(1, len(subset))
         return {
-            "acceptance_rate": len(accepted) / max(1, len(records)),
-            "abstention_rate": 1.0 - len(accepted) / max(1, len(records)),
-            "false_discovery_rate_on_none": false_disc / max(1, len(none_runs)),
-            "signal_recovery_rate": true_rec / max(1, len(sig_runs)),
+            "n_runs": len(subset),
+            "n_accepted": len(accepted),
+            "acceptance_rate": len(accepted) / n_sub,
+            "abstention_rate": 1.0 - len(accepted) / n_sub,
+            "false_discovery_rate_on_none": (false_disc / len(none_runs)) if none_runs else None,
+            "signal_recovery_rate": (true_rec / len(sig_runs)) if sig_runs else None,
             "mean_oos_net_sharpe_accepted": sum(oos_accepted) / len(oos_accepted) if oos_accepted else 0.0,
+            "mean_oos_net_sharpe_overall": sum(oos_overall) / n_sub,
         }
+
+    levels = ["none", "weak", "medium", "strong"]
+    by_level = {
+        lvl: {
+            "no_gate": summarize_subset([r for r in records if r["signal_level"] == lvl], None),
+            "dsr_gate": summarize_subset([r for r in records if r["signal_level"] == lvl], "dsr_passed"),
+            "random_matched": summarize_subset([r for r in records if r["signal_level"] == lvl], "random_passed"),
+        }
+        for lvl in levels
+        if any(r["signal_level"] == lvl for r in records)
+    }
 
     return {
         "n_runs": len(records),
         "dsr_threshold": dsr_threshold,
         "rules": {
-            "no_gate": summarize_rule(None),
-            "dsr_gate": summarize_rule("dsr_passed"),
-            "random_matched": summarize_rule("random_passed"),
+            "no_gate": summarize_subset(records, None),
+            "dsr_gate": summarize_subset(records, "dsr_passed"),
+            "random_matched": summarize_subset(records, "random_passed"),
         },
+        "by_signal_level": by_level,
         "records": records,
     }
 
