@@ -167,10 +167,11 @@ def run_trial(
 def adaptive_candidate_pool() -> list[FactorSpec]:
     pool: list[FactorSpec] = []
     for fam in ["momentum", "mean_reversion", "vol_adj_momentum"]:
-        for lb in [2, 3, 5, 10, 20, 40]:
-            for reb in [1, 5, 10]:
+        for lb in [3, 5, 10, 20, 40]:
+            for reb in [5, 10, 20]:
                 for top in [0.10, 0.20]:
-                    pool.append(FactorSpec(fam, lb, top, reb, long_only=False))
+                    for lo in [False, True]:
+                        pool.append(FactorSpec(fam, lb, top, reb, long_only=lo))
     return pool
 
 

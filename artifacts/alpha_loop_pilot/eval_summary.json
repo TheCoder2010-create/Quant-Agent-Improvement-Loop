@@ -1,0 +1,69 @@
+{
+  "n_runs": 4,
+  "dsr_threshold": 0.95,
+  "rules": {
+    "no_gate": {
+      "acceptance_rate": 1.0,
+      "abstention_rate": 0.0,
+      "false_discovery_rate_on_none": 1.0,
+      "signal_recovery_rate": 1.0,
+      "mean_oos_net_sharpe_accepted": 0.9004767779569245
+    },
+    "dsr_gate": {
+      "acceptance_rate": 0.25,
+      "abstention_rate": 0.75,
+      "false_discovery_rate_on_none": 0.0,
+      "signal_recovery_rate": 0.3333333333333333,
+      "mean_oos_net_sharpe_accepted": 3.417971511881308
+    },
+    "random_matched": {
+      "acceptance_rate": 0.75,
+      "abstention_rate": 0.25,
+      "false_discovery_rate_on_none": 1.0,
+      "signal_recovery_rate": 0.6666666666666666,
+      "mean_oos_net_sharpe_accepted": 0.061311866648796585
+    }
+  },
+  "records": [
+    {
+      "signal_level": "medium",
+      "seed": 42,
+      "n_trials": 20,
+      "best_in_sample_sharpe": 1.1326115278642863,
+      "best_oos_sharpe": 1.0643955268262792,
+      "dsr": 0.6584138721746599,
+      "dsr_passed": false,
+      "random_passed": true
+    },
+    {
+      "signal_level": "none",
+      "seed": 42,
+      "n_trials": 20,
+      "best_in_sample_sharpe": 0.13352643442544182,
+      "best_oos_sharpe": 0.25917111828484585,
+      "dsr": 0.05176774048839483,
+      "dsr_passed": false,
+      "random_passed": true
+    },
+    {
+      "signal_level": "strong",
+      "seed": 42,
+      "n_trials": 20,
+      "best_in_sample_sharpe": 3.3791065124857327,
+      "best_oos_sharpe": 3.417971511881308,
+      "dsr": 0.9999995665110699,
+      "dsr_passed": true,
+      "random_passed": false
+    },
+    {
+      "signal_level": "weak",
+      "seed": 42,
+      "n_trials": 20,
+      "best_in_sample_sharpe": 0.14479683160888482,
+      "best_oos_sharpe": -1.1396310451647353,
+      "dsr": 0.036373649294034194,
+      "dsr_passed": false,
+      "random_passed": true
+    }
+  ]
+}

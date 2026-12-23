@@ -1,0 +1,15 @@
+{
+  "details": {
+    "annualized_sharpe": 3.3791065124857327,
+    "dsr": 0.9999995665110699,
+    "kurtosis": 2.686413320305235,
+    "n_trials": 20,
+    "per_period_sharpe": 0.21286370203895294,
+    "skewness": -0.045571330121932076,
+    "sr_threshold": 0.058713064627214644,
+    "t_periods": 1049,
+    "threshold": 0.95
+  },
+  "issues": [],
+  "passed": true
+}

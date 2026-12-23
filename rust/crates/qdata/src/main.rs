@@ -34,9 +34,9 @@ impl SignalLevel {
     fn params(self) -> (f64, f64) {
         match self {
             SignalLevel::None => (0.0, 0.0),
-            SignalLevel::Weak => (0.00005, 0.015),
-            SignalLevel::Medium => (0.00015, 0.035),
-            SignalLevel::Strong => (0.00030, 0.070),
+            SignalLevel::Weak => (0.00015, 0.030),
+            SignalLevel::Medium => (0.00035, 0.070),
+            SignalLevel::Strong => (0.00065, 0.120),
         }
     }
 

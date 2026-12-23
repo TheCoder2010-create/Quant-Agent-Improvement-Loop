@@ -1,0 +1,17 @@
+{
+  "details": {
+    "annualized_sharpe": 0.14479683160888482,
+    "dsr": 0.036373649294034194,
+    "kurtosis": 682.5091260848213,
+    "n_trials": 20,
+    "per_period_sharpe": 0.009121343025409661,
+    "skewness": 23.43112474692831,
+    "sr_threshold": 0.058713064627214644,
+    "t_periods": 1049,
+    "threshold": 0.95
+  },
+  "issues": [
+    "DSR 0.0364 below threshold 0.9500 after 20 trials"
+  ],
+  "passed": false
+}
