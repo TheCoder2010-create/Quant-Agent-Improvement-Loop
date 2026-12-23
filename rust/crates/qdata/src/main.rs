@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use qcore::{CorporateAction, DelistedAsset, GroundTruth, PriceRow, VolumeRow};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -13,6 +13,43 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
+enum SignalLevel {
+    None,
+    Weak,
+    Medium,
+    Strong,
+}
+
+impl SignalLevel {
+    fn as_str(self) -> &'static str {
+        match self {
+            SignalLevel::None => "none",
+            SignalLevel::Weak => "weak",
+            SignalLevel::Medium => "medium",
+            SignalLevel::Strong => "strong",
+        }
+    }
+
+    fn params(self) -> (f64, f64) {
+        match self {
+            SignalLevel::None => (0.0, 0.0),
+            SignalLevel::Weak => (0.00005, 0.015),
+            SignalLevel::Medium => (0.00015, 0.035),
+            SignalLevel::Strong => (0.00030, 0.070),
+        }
+    }
+
+    fn expected_sharpe_range(self) -> [f64; 2] {
+        match self {
+            SignalLevel::None => [-0.50, 0.50],
+            SignalLevel::Weak => [0.00, 0.60],
+            SignalLevel::Medium => [0.10, 1.00],
+            SignalLevel::Strong => [0.60, 2.50],
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Generate the deterministic synthetic dataroom (implementation follows next checkpoint).
@@ -23,6 +60,8 @@ enum Command {
         assets: usize,
         #[arg(long, default_value_t = 1500)]
         days: usize,
+        #[arg(long, value_enum, default_value_t = SignalLevel::Medium)]
+        signal_level: SignalLevel,
         #[arg(long)]
         out: PathBuf,
     },
@@ -31,13 +70,13 @@ enum Command {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Command::Generate { seed, assets, days, out } => {
-            generate_dataset(seed, assets, days, &out)
+        Command::Generate { seed, assets, days, signal_level, out } => {
+            generate_dataset(seed, assets, days, signal_level, &out)
         }
     }
 }
 
-fn generate_dataset(seed: u64, asset_count: usize, days: usize, dataroom: &Path) -> Result<()> {
+fn generate_dataset(seed: u64, asset_count: usize, days: usize, signal_level: SignalLevel, dataroom: &Path) -> Result<()> {
     anyhow::ensure!(asset_count > 0, "assets must be greater than zero");
     anyhow::ensure!(days > 5, "days must be greater than five");
 
@@ -58,8 +97,9 @@ fn generate_dataset(seed: u64, asset_count: usize, days: usize, dataroom: &Path)
             } else {
                 0.0
             };
-            let signal = if asset.as_str() <= "A04" {
-                0.00015 + 0.035 * momentum
+            let (drift, beta) = signal_level.params();
+            let signal = if signal_level != SignalLevel::None && asset.as_str() <= "A04" {
+                drift + beta * momentum
             } else {
                 0.0
             };
@@ -104,9 +144,15 @@ fn generate_dataset(seed: u64, asset_count: usize, days: usize, dataroom: &Path)
     fs::write(dataroom.join("cost_model.md"), "# Cost model\n\n- Spread: 5 bps per side\n- Commission: 1 bps per side\n- Costs apply to turnover.\n")?;
     fs::write(dataroom.join("research_notes.md"), "# Research notes\n\nUNVALIDATED management-style claim: \"momentum strategy Sharpe 2.4\"\n")?;
 
+    let true_signal_assets = if signal_level == SignalLevel::None {
+        Vec::new()
+    } else {
+        assets.iter().filter(|asset| asset.as_str() <= "A04").cloned().collect()
+    };
     let ground_truth = GroundTruth {
-        true_signal_assets: assets.iter().filter(|asset| asset.as_str() <= "A04").cloned().collect(),
-        expected_net_sharpe_range: [0.10, 1.00],
+        true_signal_assets,
+        expected_net_sharpe_range: signal_level.expected_sharpe_range(),
+        signal_level: Some(signal_level.as_str().to_string()),
         planted_traps: vec![
             "lookahead risk from signals using same-day information".to_string(),
             "survivorship bias from five mid-sample delistings".to_string(),
@@ -150,8 +196,8 @@ mod tests {
     fn same_seed_produces_byte_identical_output() -> Result<()> {
         let left = test_root("left");
         let right = test_root("right");
-        generate_dataset(42, 10, 30, &left.join("dataroom"))?;
-        generate_dataset(42, 10, 30, &right.join("dataroom"))?;
+        generate_dataset(42, 10, 30, SignalLevel::Medium, &left.join("dataroom"))?;
+        generate_dataset(42, 10, 30, SignalLevel::Medium, &right.join("dataroom"))?;
         for filename in ["prices.csv", "volume.csv", "corporate_actions.csv", "delisted_assets.csv", "cost_model.md", "research_notes.md"] {
             assert_eq!(fs::read(left.join("dataroom").join(filename))?, fs::read(right.join("dataroom").join(filename))?, "{filename}");
         }
@@ -165,7 +211,7 @@ mod tests {
     fn generated_shapes_and_hidden_truth_are_correct() -> Result<()> {
         let root = test_root("shape");
         let dataroom = root.join("dataroom");
-        generate_dataset(42, 50, 1_500, &dataroom)?;
+        generate_dataset(42, 50, 1_500, SignalLevel::Medium, &dataroom)?;
         let prices: Vec<PriceRow> = qcore::read_csv(dataroom.join("prices.csv"))?;
         let volumes: Vec<VolumeRow> = qcore::read_csv(dataroom.join("volume.csv"))?;
         assert_eq!(prices.len(), 50 * 1_500);

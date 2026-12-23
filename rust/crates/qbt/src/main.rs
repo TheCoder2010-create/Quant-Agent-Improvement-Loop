@@ -18,6 +18,7 @@ enum Command {
         #[arg(long)] costs: PathBuf,
         #[arg(long)] out: PathBuf,
         #[arg(long)] train_end: Option<String>,
+        #[arg(long, default_value_t = 0.0)] rf_annual: f64,
     },
 }
 
@@ -29,6 +30,7 @@ struct EquityRow {
     date: String,
     gross_return: f64,
     net_return: f64,
+    excess_return: f64,
     gross_equity: f64,
     net_equity: f64,
     turnover: f64,
@@ -75,14 +77,14 @@ struct BacktestOutput { equity: Vec<EquityRow>, results: BacktestResults }
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
-        Command::Run { prices, signals, costs, out, train_end } => {
-            let result = run_backtest(&prices, &signals, &costs, train_end.as_deref())?;
+        Command::Run { prices, signals, costs, out, train_end, rf_annual } => {
+            let result = run_backtest(&prices, &signals, &costs, train_end.as_deref(), rf_annual)?;
             write_outputs(&out, &result)
         }
     }
 }
 
-fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, train_end: Option<&str>) -> Result<BacktestOutput> {
+fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, train_end: Option<&str>, rf_annual: f64) -> Result<BacktestOutput> {
     let prices: Vec<PriceRow> = qcore::read_csv(prices_path)?;
     let signals: Vec<SignalRow> = read_csv(signals_path)?;
     anyhow::ensure!(prices.len() > 1, "prices.csv must contain at least two rows");
@@ -98,6 +100,7 @@ fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, trai
     let signal_map = signal_targets(&signals);
     let delist_dates: HashMap<String, String> = delisted.into_iter().map(|row| (row.asset, row.delist_date)).collect();
 
+    let rf_daily = rf_annual / 252.0;
     let mut previous_weights: BTreeMap<String, f64> = assets.iter().map(|asset| (asset.clone(), 0.0)).collect();
     let mut gross_equity = 1.0;
     let mut net_equity = 1.0;
@@ -113,6 +116,7 @@ fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, trai
         let mut gross_return = 0.0;
         let mut turnover = 0.0;
         let mut n_trades = 0usize;
+        let mut asset_returns: BTreeMap<String, f64> = BTreeMap::new();
         for asset in &assets {
             let old_weight = *previous_weights.get(asset).unwrap_or(&0.0);
             let new_weight = *target.get(asset).unwrap_or(&0.0);
@@ -123,15 +127,33 @@ fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, trai
             if !is_delisted {
                 let previous = price_map.get(&(decision_date.clone(), asset.clone())).copied().unwrap_or(0.0);
                 let current = price_map.get(&(return_date.clone(), asset.clone())).copied().unwrap_or(previous);
-                if previous != 0.0 { gross_return += new_weight * (current / previous - 1.0); }
+                if previous != 0.0 {
+                    let asset_ret = current / previous - 1.0;
+                    gross_return += new_weight * asset_ret;
+                    asset_returns.insert(asset.clone(), asset_ret);
+                }
             }
         }
         let cost = turnover * (costs.spread_bps + costs.commission_bps) / 10_000.0;
         let net_return = gross_return - cost;
+        let excess_return = net_return - rf_daily;
         gross_equity *= 1.0 + gross_return;
         net_equity *= 1.0 + net_return;
-        equity.push(EquityRow { date: return_date.clone(), gross_return, net_return, gross_equity, net_equity, turnover, cost, n_trades });
-        previous_weights = target;
+        equity.push(EquityRow { date: return_date.clone(), gross_return, net_return, excess_return, gross_equity, net_equity, turnover, cost, n_trades });
+
+        let denom = 1.0 + gross_return;
+        let mut drifted = BTreeMap::new();
+        for asset in &assets {
+            let new_weight = *target.get(asset).unwrap_or(&0.0);
+            let is_delisted = delist_dates.get(asset).is_some_and(|date| date <= return_date);
+            if is_delisted || denom.abs() < 1e-12 {
+                drifted.insert(asset.clone(), 0.0);
+            } else {
+                let asset_ret = *asset_returns.get(asset).unwrap_or(&0.0);
+                drifted.insert(asset.clone(), new_weight * (1.0 + asset_ret) / denom);
+            }
+        }
+        previous_weights = drifted;
     }
 
     let metrics = summarize(&equity);
@@ -164,9 +186,9 @@ fn run_backtest(prices_path: &Path, signals_path: &Path, costs_path: &Path, trai
 
 fn summarize(rows: &[EquityRow]) -> Metrics {
     let gross: Vec<f64> = rows.iter().map(|row| row.gross_return).collect();
-    let net: Vec<f64> = rows.iter().map(|row| row.net_return).collect();
+    let excess: Vec<f64> = rows.iter().map(|row| row.excess_return).collect();
     let equity: Vec<f64> = std::iter::once(1.0).chain(rows.iter().map(|row| row.net_equity)).collect();
-    Metrics { gross_sharpe: sharpe_ratio(&gross, 252.0), net_sharpe: sharpe_ratio(&net, 252.0), max_drawdown: qcore::max_drawdown(&equity), turnover: rows.iter().map(|row| row.turnover).sum(), cost_drag: rows.iter().map(|row| row.cost).sum(), n_trades: rows.iter().map(|row| row.n_trades).sum() }
+    Metrics { gross_sharpe: sharpe_ratio(&gross, 252.0), net_sharpe: sharpe_ratio(&excess, 252.0), max_drawdown: qcore::max_drawdown(&equity), turnover: rows.iter().map(|row| row.turnover).sum(), cost_drag: rows.iter().map(|row| row.cost).sum(), n_trades: rows.iter().map(|row| row.n_trades).sum() }
 }
 
 fn adjusted_prices(prices: &[PriceRow], actions: &[CorporateAction], date_index: &BTreeMap<String, usize>) -> Vec<((String, String), f64)> {
@@ -212,7 +234,7 @@ fn read_csv<T>(path: &Path) -> Result<Vec<T>> where for<'de> T: Deserialize<'de>
 fn write_outputs(out: &Path, result: &BacktestOutput) -> Result<()> {
     fs::create_dir_all(out)?;
     let mut writer = csv::WriterBuilder::new().has_headers(false).from_path(out.join("equity_curve.csv"))?;
-    writer.write_record(["date", "gross_return", "net_return", "gross_equity", "net_equity", "turnover", "cost", "n_trades"])?;
+    writer.write_record(["date", "gross_return", "net_return", "excess_return", "gross_equity", "net_equity", "turnover", "cost", "n_trades"])?;
     for row in &result.equity { writer.serialize(row)?; }
     writer.flush()?;
     fs::write(out.join("backtest_results.json"), serde_json::to_string_pretty(&result.results)? + "\n")?;
@@ -233,7 +255,7 @@ mod tests {
     }
     #[test]
     fn execution_lag_and_costs_match_hand_calculation() -> Result<()> {
-        let (prices, signals, costs) = fixture()?; let result = run_backtest(&prices, &signals, &costs, None)?;
+        let (prices, signals, costs) = fixture()?; let result = run_backtest(&prices, &signals, &costs, None, 0.0)?;
         assert_eq!(result.equity.len(), 2); assert!((result.equity[0].gross_return - 0.10).abs() < 1e-12); assert!((result.equity[0].net_return - 0.099).abs() < 1e-12); assert!(result.equity[1].gross_return.abs() < 1e-12); assert!((result.equity[1].net_return + 0.001).abs() < 1e-12); assert_eq!(result.results.n_trades, 2); Ok(())
     }
     #[test]
@@ -241,7 +263,7 @@ mod tests {
         let (prices, signals, costs) = fixture()?; let parent = prices.parent().unwrap();
         fs::write(parent.join("corporate_actions.csv"), "date,asset,action,factor\n2020-01-02,A00,split,2\n")?;
         fs::write(parent.join("delisted_assets.csv"), "asset,delist_date\nA00,2020-01-03\n")?;
-        let result = run_backtest(&prices, &signals, &costs, Some("2020-01-02"))?;
+        let result = run_backtest(&prices, &signals, &costs, Some("2020-01-02"), 0.0)?;
         assert!((result.equity[0].gross_return - 1.20).abs() < 1e-12); assert!(result.equity[1].gross_return.abs() < 1e-12); assert!(result.results.in_sample.is_some()); assert!(result.results.out_of_sample.is_some()); Ok(())
     }
 }
