@@ -1,5 +1,32 @@
-# Quant Agent Improvement Loop
- 
+# Quant Agent Improvement Loop (`alpha-loop` + Rust DSR Gate)
+
+> **Research Question:** *When an LLM agent searches iteratively, how many false discoveries does a deflated-Sharpe gate prevent, and how many real signals does it lose?*
+
+This repository evaluates a deterministic **Rust Deflated Sharpe Ratio (DSR) gate** on excess returns (counting every trial the agent makes) inside an iterative LLM factor-search loop (`alpha-loop`) against planted synthetic signals (`none`, `weak`, `medium`, `strong`).
+
+- **Positioning:** Sits between [Gençay (arxiv:2611.14539)](https://arxiv.org/pdf/2611.14539) (DSR gate inside an LLM loop without planted ground truth) and [Zheng (arxiv:2610.07701)](https://arxiv.org/pdf/2610.07701) (planted signals on static/calibrated panels rather than adaptive LLM search).
+- **Pre-committed spec:** [`BENCHMARK_SPEC.md`](BENCHMARK_SPEC.md)
+- **Zero-cost eval suite:** `python -m unittest tests.test_alpha_loop_evals -v` (**5/5 passed** — 1-asset cost/drift/excess-return hand check, strict causal no-lookahead check, monotonic factor-language signal recovery, DSR trial-count sensitivity, and exact rate-matched log replay).
+
+## 4-Search OpenCode LLM Pilot (`opencode/deepseek-v4.1-flash-free`, 10 trials/run)
+
+Verified on `seed=42` across all 4 hidden signal levels (`artifacts/alpha_loop_llm_pilot/eval_summary.json`, threshold `DSR >= 0.95`):
+
+| Signal Level | Best IS Net Sharpe | Best OOS Net Sharpe | DSR | DSR Gate (`>= 0.95`) |
+| --- | ---: | ---: | ---: | --- |
+| `none` | 0.184 | -0.102 | 0.115 | Reject (prevented false discovery) |
+| `weak` | -0.219 | -0.089 | 0.022 | Reject |
+| `medium` | 0.968 | 2.325 | 0.655 | Reject (real signal lost) |
+| `strong` | 4.214 | 6.493 | 1.000 | Accept |
+
+- **Valid LLM JSON proposals:** 40/40 (100%)
+- **Total pilot wall time:** 6m 34s (~75–121s per 10-trial search), **$0.00** API cost.
+- **Full 80-search benchmark (`20 seeds × 4 levels`):** Running in `artifacts/alpha_loop_80/`.
+
+---
+
+## Previous Harness Notes
+
 > A Rust + Python harness for improving a quant research agent through traces, feedback, deterministic checks, evals, HALO diagnosis, and reviewed Codex changes.
  
 **Status: baseline only.** The deterministic gate scores **4/6** on the current `outputs/`. No harness improvement has been measured yet; the live v001 vs v002 comparison is pending. Do not read the baseline as evidence that the loop improves the agent.
