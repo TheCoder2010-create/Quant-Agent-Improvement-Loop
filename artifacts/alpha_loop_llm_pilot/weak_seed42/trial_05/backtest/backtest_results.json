@@ -1,0 +1,35 @@
+{
+  "gross_sharpe": 0.1669786721500267,
+  "net_sharpe": -0.11137292654591341,
+  "max_drawdown": -0.10709943085491547,
+  "turnover": 90.81811908627702,
+  "cost_drag": 0.05449087145176629,
+  "n_trades": 7248,
+  "spread_bps": 5.0,
+  "commission_bps": 1.0,
+  "execution_lag": "weights decided on date t apply to returns from date t+1",
+  "in_sample": {
+    "gross_sharpe": 0.016234526792446437,
+    "net_sharpe": -0.27976995438294416,
+    "max_drawdown": -0.10709943085491547,
+    "turnover": 65.42231379003812,
+    "cost_drag": 0.03925338827402287,
+    "n_trades": 5058
+  },
+  "out_of_sample": {
+    "gross_sharpe": 0.4831403711250727,
+    "net_sharpe": 0.24293980963321182,
+    "max_drawdown": -0.05784590072140294,
+    "turnover": 25.39580529623896,
+    "cost_drag": 0.015237483177743366,
+    "n_trades": 2190
+  },
+  "train_window": {
+    "start": "0050-03-01",
+    "end": "0053-01-13"
+  },
+  "test_window": {
+    "start": "0053-01-14",
+    "end": "0054-04-08"
+  }
+}

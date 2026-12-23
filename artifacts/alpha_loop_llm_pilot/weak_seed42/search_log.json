@@ -1,0 +1,296 @@
+{
+  "seed": 42,
+  "signal_level": "weak",
+  "agent_mode": "llm",
+  "llm_backend": "opencode",
+  "llm_model": null,
+  "train_end": "0053-01-13",
+  "n_trials": 10,
+  "llm_ok_count": 10,
+  "total_llm_wall_sec": 87.86849619999975,
+  "total_tokens_in": 334157.0,
+  "total_tokens_out": 365.0,
+  "total_cost_usd": 0.0,
+  "trials": [
+    {
+      "factor": {
+        "family": "momentum",
+        "lookback": 20,
+        "top_frac": 0.2,
+        "rebalance_days": 5,
+        "long_only": false,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": 0.3949780499401293,
+        "net_sharpe": -0.44072563206849136,
+        "max_drawdown": -0.0653787007239407,
+        "turnover": 168.75236806900114,
+        "cost_drag": 0.10125142084140064,
+        "n_trades": 21887
+      },
+      "out_of_sample": {
+        "gross_sharpe": 1.034092909465904,
+        "net_sharpe": -0.29990889716754787,
+        "max_drawdown": -0.07376906710090103,
+        "turnover": 65.42858128131691,
+        "cost_drag": 0.039257148768790114,
+        "n_trades": 8740
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_01\\backtest\\equity_curve.csv",
+      "trial_id": 1
+    },
+    {
+      "factor": {
+        "family": "vol_adj_momentum",
+        "lookback": 40,
+        "top_frac": 0.15,
+        "rebalance_days": 10,
+        "long_only": false,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": 0.2836407155717681,
+        "net_sharpe": -0.4474935902300815,
+        "max_drawdown": -0.05131343496997287,
+        "turnover": 96.33443536307986,
+        "cost_drag": 0.05780066121784786,
+        "n_trades": 14425
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.8251798584432941,
+        "net_sharpe": 0.17424798830342347,
+        "max_drawdown": -0.052213121628394754,
+        "turnover": 36.56864489444305,
+        "cost_drag": 0.021941186936665844,
+        "n_trades": 6033
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_02\\backtest\\equity_curve.csv",
+      "trial_id": 2
+    },
+    {
+      "factor": {
+        "family": "mean_reversion",
+        "lookback": 5,
+        "top_frac": 0.2,
+        "rebalance_days": 15,
+        "long_only": false,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": -0.7500352066196814,
+        "net_sharpe": -1.284091393420657,
+        "max_drawdown": -0.15310960230465054,
+        "turnover": 110.17450744406088,
+        "cost_drag": 0.0661047044664366,
+        "n_trades": 21137
+      },
+      "out_of_sample": {
+        "gross_sharpe": -1.1086491946192247,
+        "net_sharpe": -1.9562551658237726,
+        "max_drawdown": -0.19614276973936606,
+        "turnover": 44.08490967917642,
+        "cost_drag": 0.026450945807505837,
+        "n_trades": 8472
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_03\\backtest\\equity_curve.csv",
+      "trial_id": 3
+    },
+    {
+      "factor": {
+        "family": "momentum",
+        "lookback": 60,
+        "top_frac": 0.1,
+        "rebalance_days": 25,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": -0.10760577647124904,
+        "net_sharpe": -0.23694297951035562,
+        "max_drawdown": -0.18541111595326543,
+        "turnover": 52.82250592789989,
+        "cost_drag": 0.03169350355673996,
+        "n_trades": 4918
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.4902519938074552,
+        "net_sharpe": 0.274784497924674,
+        "max_drawdown": -0.0755180410832984,
+        "turnover": 21.560500769142404,
+        "cost_drag": 0.012936300461485459,
+        "n_trades": 2124
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_04\\backtest\\equity_curve.csv",
+      "trial_id": 4
+    },
+    {
+      "factor": {
+        "family": "momentum",
+        "lookback": 50,
+        "top_frac": 0.1,
+        "rebalance_days": 20,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": 0.016234526792446437,
+        "net_sharpe": -0.27976995438294416,
+        "max_drawdown": -0.10709943085491547,
+        "turnover": 65.42231379003812,
+        "cost_drag": 0.03925338827402287,
+        "n_trades": 5058
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.4831403711250727,
+        "net_sharpe": 0.24293980963321182,
+        "max_drawdown": -0.05784590072140294,
+        "turnover": 25.39580529623896,
+        "cost_drag": 0.015237483177743366,
+        "n_trades": 2190
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_05\\backtest\\equity_curve.csv",
+      "trial_id": 5
+    },
+    {
+      "factor": {
+        "family": "momentum",
+        "lookback": 55,
+        "top_frac": 0.1,
+        "rebalance_days": 22,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": 0.05829895451572852,
+        "net_sharpe": -0.21885441605849196,
+        "max_drawdown": -0.11914561340527996,
+        "turnover": 58.28216513103239,
+        "cost_drag": 0.03496929907861948,
+        "n_trades": 5006
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.16958589660096135,
+        "net_sharpe": -0.08935150316113799,
+        "max_drawdown": -0.04990817366968636,
+        "turnover": 24.593907448193374,
+        "cost_drag": 0.014756344468916023,
+        "n_trades": 2154
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_06\\backtest\\equity_curve.csv",
+      "trial_id": 6
+    },
+    {
+      "factor": {
+        "family": "momentum",
+        "lookback": 45,
+        "top_frac": 0.12,
+        "rebalance_days": 15,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": -0.6459050036367987,
+        "net_sharpe": -0.8748776884416263,
+        "max_drawdown": -0.17804051247886632,
+        "turnover": 79.32570153792278,
+        "cost_drag": 0.047595420922753685,
+        "n_trades": 6168
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.8370873876366913,
+        "net_sharpe": 0.5098457550359082,
+        "max_drawdown": -0.17929065051131088,
+        "turnover": 29.270789483907684,
+        "cost_drag": 0.017562473690344606,
+        "n_trades": 2620
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_07\\backtest\\equity_curve.csv",
+      "trial_id": 7
+    },
+    {
+      "factor": {
+        "family": "momentum",
+        "lookback": 55,
+        "top_frac": 0.15,
+        "rebalance_days": 25,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": -0.2524969962480713,
+        "net_sharpe": -0.41397831992644046,
+        "max_drawdown": -0.12302183057076921,
+        "turnover": 49.36498415742137,
+        "cost_drag": 0.029618990494452796,
+        "n_trades": 6852
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.375615890103373,
+        "net_sharpe": 0.12835099572180658,
+        "max_drawdown": -0.09564910156381423,
+        "turnover": 20.441518074672516,
+        "cost_drag": 0.012264910844803505,
+        "n_trades": 2965
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_08\\backtest\\equity_curve.csv",
+      "trial_id": 8
+    },
+    {
+      "factor": {
+        "family": "vol_adj_momentum",
+        "lookback": 58,
+        "top_frac": 0.12,
+        "rebalance_days": 23,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": -0.23873518500167829,
+        "net_sharpe": -0.3948565823619376,
+        "max_drawdown": -0.15513810453585697,
+        "turnover": 54.51203684356583,
+        "cost_drag": 0.03270722210613952,
+        "n_trades": 5984
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.5254970798821393,
+        "net_sharpe": 0.25499659880810766,
+        "max_drawdown": -0.09263481113367289,
+        "turnover": 23.776141779751736,
+        "cost_drag": 0.014265685067851044,
+        "n_trades": 2606
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_09\\backtest\\equity_curve.csv",
+      "trial_id": 9
+    },
+    {
+      "factor": {
+        "family": "momentum",
+        "lookback": 60,
+        "top_frac": 0.08,
+        "rebalance_days": 25,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": -0.2354603120183759,
+        "net_sharpe": -0.35014743405102877,
+        "max_drawdown": -0.19947624250938334,
+        "turnover": 56.34817133180172,
+        "cost_drag": 0.033808902799080984,
+        "n_trades": 3952
+      },
+      "out_of_sample": {
+        "gross_sharpe": 0.6461806323131297,
+        "net_sharpe": 0.45289938637281774,
+        "max_drawdown": -0.1268626877085831,
+        "turnover": 21.036538330024406,
+        "cost_drag": 0.012621922998014642,
+        "n_trades": 1663
+      },
+      "equity_csv": "artifacts\\alpha_loop_llm_pilot\\weak_seed42\\trial_10\\backtest\\equity_curve.csv",
+      "trial_id": 10
+    }
+  ]
+}
