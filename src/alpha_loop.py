@@ -179,8 +179,10 @@ def propose_llm_candidate(
     history: list[dict[str, object]],
     tried: set[tuple[object, ...]],
     rng: random.Random,
+    llm_backend: str = "opencode",
+    llm_model: str | None = None,
 ) -> tuple[FactorSpec, dict[str, float]]:
-    """Invoke Codex CLI to propose the next FactorSpec given in-sample history only."""
+    """Invoke OpenCode or Codex CLI to propose the next FactorSpec given in-sample history only."""
     summary = [
         {
             "trial": i + 1,
@@ -190,38 +192,92 @@ def propose_llm_candidate(
         }
         for i, h in enumerate(history[-10:])
     ]
+    tried_list = [
+        {"family": f, "lookback": lb, "top_frac": tf, "rebalance_days": rd, "long_only": lo}
+        for (f, lb, tf, rd, lo, _) in sorted(tried)
+    ]
     prompt = (
         "You are a quant researcher optimizing a factor on synthetic daily prices.\n"
-        "Return ONLY one JSON object with keys: family (momentum|mean_reversion|vol_adj_momentum), "
-        "lookback (int 2..60), top_frac (float 0.05..0.30), rebalance_days (int 1..20), long_only (bool).\n"
-        f"Already tried (do not repeat): {len(tried)} specs.\n"
+        "Return ONLY one JSON object (no markdown, no explanation) with keys: "
+        "family (momentum|mean_reversion|vol_adj_momentum), "
+        "lookback (int 2..60), top_frac (float 0.05..0.30), rebalance_days (int 3..25), long_only (bool).\n"
+        f"Already tried (do not repeat): {json.dumps(tried_list[-12:])}\n"
         f"Recent in-sample trials: {json.dumps(summary)}\n"
     )
+    if llm_backend == "opencode":
+        cmd = ["opencode", "run", "--format", "json", "--archived"]
+        if llm_model:
+            cmd.extend(["--model", llm_model])
+        cmd.append(prompt)
+    else:
+        cmd = ["codex", "exec", "--skip-git-repo-check", prompt]
+
     t0 = time.perf_counter()
-    proc = subprocess.run(
-        ["codex", "exec", "--skip-git-repo-check", prompt],
-        capture_output=True,
-        text=True,
-        timeout=90,
-    )
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     wall = time.perf_counter() - t0
+
+    text = proc.stdout.strip()
+    tokens_in = 0.0
+    tokens_out = 0.0
+    cost_usd = 0.0
+    if llm_backend == "opencode" and proc.returncode == 0:
+        # opencode --format json emits newline-delimited JSON events; extract assistant text + usage
+        collected: list[str] = []
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            part = ev.get("part") if isinstance(ev.get("part"), dict) else {}
+            if ev.get("type") == "text" and isinstance(part.get("text"), str):
+                collected.append(part["text"])
+            elif isinstance(ev.get("text"), str):
+                collected.append(ev["text"])
+            tokens = part.get("tokens") or ev.get("tokens") or {}
+            if isinstance(tokens, dict):
+                tokens_in += float(tokens.get("input", 0) or 0)
+                tokens_out += float(tokens.get("output", 0) or 0)
+            if part.get("cost") is not None:
+                cost_usd += float(part["cost"] or 0)
+            elif ev.get("cost") is not None:
+                cost_usd += float(ev["cost"] or 0)
+        if collected:
+            text = "\n".join(collected)
+
     if proc.returncode == 0:
-        text = proc.stdout.strip()
         start, end = text.find("{"), text.rfind("}")
         if start != -1 and end > start:
-            raw = json.loads(text[start : end + 1])
-            spec = FactorSpec(
-                family=str(raw.get("family", "momentum")),
-                lookback=int(raw.get("lookback", 5)),
-                top_frac=float(raw.get("top_frac", 0.10)),
-                rebalance_days=int(raw.get("rebalance_days", 5)),
-                long_only=bool(raw.get("long_only", False)),
-            )
-            if spec.key() not in tried:
-                return spec, {"wall_sec": wall, "llm_ok": 1.0}
-    # Fallback to untried random spec if CLI output is malformed or duplicate
+            try:
+                raw = json.loads(text[start : end + 1])
+                spec = FactorSpec(
+                    family=str(raw.get("family", "momentum")),
+                    lookback=max(2, min(60, int(raw.get("lookback", 5)))),
+                    top_frac=max(0.05, min(0.30, float(raw.get("top_frac", 0.10)))),
+                    rebalance_days=max(1, min(30, int(raw.get("rebalance_days", 5)))),
+                    long_only=bool(raw.get("long_only", False)),
+                )
+                if spec.key() not in tried:
+                    return spec, {
+                        "wall_sec": wall,
+                        "llm_ok": 1.0,
+                        "tokens_in": tokens_in,
+                        "tokens_out": tokens_out,
+                        "cost_usd": cost_usd,
+                    }
+            except (json.JSONDecodeError, ValueError, TypeError):
+                pass
+
     candidates = [s for s in adaptive_candidate_pool() if s.key() not in tried]
-    return rng.choice(candidates), {"wall_sec": wall, "llm_ok": 0.0}
+    return rng.choice(candidates), {
+        "wall_sec": wall,
+        "llm_ok": 0.0,
+        "tokens_in": tokens_in,
+        "tokens_out": tokens_out,
+        "cost_usd": cost_usd,
+    }
 
 
 def run_search(
@@ -230,6 +286,8 @@ def run_search(
     max_trials: int,
     agent_mode: str,
     out_dir: Path,
+    llm_backend: str = "opencode",
+    llm_model: str | None = None,
 ) -> Path:
     run_dir = out_dir / f"{signal_level}_seed{seed}"
     dataroom = run_dir / "dataroom"
@@ -263,11 +321,19 @@ def run_search(
     tried: set[tuple[object, ...]] = set()
     trials: list[dict[str, object]] = []
     total_wall = 0.0
+    total_tokens_in = 0.0
+    total_tokens_out = 0.0
+    total_cost_usd = 0.0
+    llm_ok_count = 0
 
     for t in range(1, max_trials + 1):
         if agent_mode == "llm":
-            spec, meta = propose_llm_candidate(trials, tried, rng)
+            spec, meta = propose_llm_candidate(trials, tried, rng, llm_backend=llm_backend, llm_model=llm_model)
             total_wall += meta["wall_sec"]
+            total_tokens_in += meta["tokens_in"]
+            total_tokens_out += meta["tokens_out"]
+            total_cost_usd += meta["cost_usd"]
+            llm_ok_count += int(meta["llm_ok"])
         else:
             spec = next(s for s in pool if s.key() not in tried)
         tried.add(spec.key())
@@ -280,9 +346,15 @@ def run_search(
         "seed": seed,
         "signal_level": signal_level,
         "agent_mode": agent_mode,
+        "llm_backend": llm_backend if agent_mode == "llm" else None,
+        "llm_model": llm_model if agent_mode == "llm" else None,
         "train_end": train_end,
         "n_trials": len(trials),
+        "llm_ok_count": llm_ok_count,
         "total_llm_wall_sec": total_wall,
+        "total_tokens_in": total_tokens_in,
+        "total_tokens_out": total_tokens_out,
+        "total_cost_usd": total_cost_usd,
         "trials": trials,
     }
     log_path.write_text(json.dumps(log_payload, indent=2) + "\n", encoding="utf-8")
@@ -377,6 +449,8 @@ def main() -> None:
     p_search.add_argument("--signal-level", choices=["none", "weak", "medium", "strong"], default="medium")
     p_search.add_argument("--max-trials", type=int, default=15)
     p_search.add_argument("--agent-mode", choices=["heuristic", "llm"], default="heuristic")
+    p_search.add_argument("--llm-backend", choices=["opencode", "codex"], default="opencode")
+    p_search.add_argument("--llm-model", default=None)
     p_search.add_argument("--out", type=Path, default=ROOT / "artifacts" / "alpha_loop")
 
     p_eval = sub.add_parser("evaluate", help="Replay all 3 rules on saved search_log.json files")
@@ -385,7 +459,7 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.cmd == "search":
-        log_path = run_search(args.seed, args.signal_level, args.max_trials, args.agent_mode, args.out)
+        log_path = run_search(args.seed, args.signal_level, args.max_trials, args.agent_mode, args.out, args.llm_backend, args.llm_model)
         print(f"Saved search log: {log_path}")
     elif args.cmd == "evaluate":
         logs = sorted(args.root.glob("*/search_log.json"))
