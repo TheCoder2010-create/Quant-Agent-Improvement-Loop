@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
-use qcore::sharpe_ratio;
+use qcore::{deflated_sharpe_ratio, sharpe_ratio};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -17,6 +17,14 @@ enum CommandLine {
     CheckLookahead { #[arg(long)] strategy: PathBuf, #[arg(long)] prices: PathBuf, #[arg(long)] n_cuts: usize, #[arg(long)] output: PathBuf },
     CheckSplitIntegrity { #[arg(long)] results: PathBuf, #[arg(long)] output: PathBuf },
     CheckMultipleTesting { #[arg(long)] scan: PathBuf, #[arg(long)] output: PathBuf },
+    CheckDsr {
+        #[arg(long)] equity: PathBuf,
+        #[arg(long)] n_trials: usize,
+        #[arg(long, default_value_t = 0.95)] threshold: f64,
+        #[arg(long)] trial_sr_variance: Option<f64>,
+        #[arg(long)] train_end: Option<String>,
+        #[arg(long)] output: PathBuf,
+    },
     CheckEvidenceCoverage { #[arg(long)] claims_json: PathBuf, #[arg(long)] dataset_root: PathBuf, #[arg(long)] output: PathBuf },
     ValidateOutputContract { #[arg(long)] outputs: PathBuf, #[arg(long)] dataset_root: PathBuf, #[arg(long)] output: PathBuf },
 }
@@ -28,6 +36,10 @@ fn main() -> Result<()> {
         CommandLine::CheckLookahead { strategy, prices, n_cuts, output } => (output, check_lookahead(&strategy, &prices, n_cuts)),
         CommandLine::CheckSplitIntegrity { results, output } => (output, check_split_integrity(&results)),
         CommandLine::CheckMultipleTesting { scan, output } => (output, check_multiple_testing(&scan)),
+        CommandLine::CheckDsr { equity, n_trials, threshold, trial_sr_variance, train_end, output } => (
+            output,
+            check_dsr(&equity, n_trials, threshold, trial_sr_variance, train_end.as_deref()),
+        ),
         CommandLine::CheckEvidenceCoverage { claims_json, dataset_root, output } => (output, check_evidence_coverage(&claims_json, &dataset_root)),
         CommandLine::ValidateOutputContract { outputs, dataset_root, output } => (output, validate_output_contract(&outputs, &dataset_root)),
     };
@@ -45,7 +57,16 @@ fn write_result(path: &Path, result: &Value) -> Result<()> {
 fn result(passed: bool, issues: Vec<String>, details: Value) -> Value { json!({"passed": passed, "issues": issues, "details": details}) }
 
 #[derive(Debug, serde::Deserialize)]
-struct Equity { gross_return: f64, net_return: f64, net_equity: f64, turnover: f64, cost: f64, n_trades: Option<usize> }
+struct Equity {
+    date: Option<String>,
+    gross_return: f64,
+    net_return: f64,
+    excess_return: Option<f64>,
+    net_equity: f64,
+    turnover: f64,
+    cost: f64,
+    n_trades: Option<usize>,
+}
 
 fn recompute_metrics(equity_path: &Path, results_path: &Path, tolerance: f64) -> Result<Value> {
     let mut reader = csv::Reader::from_path(equity_path)?;
@@ -127,6 +148,50 @@ fn check_multiple_testing(path: &Path) -> Result<Value> {
     Ok(result(issues.is_empty(), issues, json!({"tested_count": count, "correction_detected": correction})))
 }
 
+fn check_dsr(
+    equity_path: &Path,
+    n_trials: usize,
+    threshold: f64,
+    trial_sr_variance: Option<f64>,
+    train_end: Option<&str>,
+) -> Result<Value> {
+    let mut reader = csv::Reader::from_path(equity_path)?;
+    let rows: Vec<Equity> = reader.deserialize().collect::<std::result::Result<_, _>>()?;
+    let excess: Vec<f64> = rows
+        .iter()
+        .filter(|row| match (train_end, row.date.as_deref()) {
+            (Some(end), Some(date)) => date <= end,
+            _ => true,
+        })
+        .map(|row| row.excess_return.unwrap_or(row.net_return))
+        .collect();
+    anyhow::ensure!(excess.len() >= 2, "need at least 2 return periods for DSR");
+    let dsr = deflated_sharpe_ratio(&excess, n_trials, trial_sr_variance);
+    let passed = dsr.dsr >= threshold;
+    let mut issues = Vec::new();
+    if !passed {
+        issues.push(format!(
+            "DSR {:.4} below threshold {:.4} after {} trials",
+            dsr.dsr, threshold, dsr.n_trials
+        ));
+    }
+    Ok(result(
+        passed,
+        issues,
+        json!({
+            "dsr": dsr.dsr,
+            "threshold": threshold,
+            "n_trials": dsr.n_trials,
+            "t_periods": dsr.t_periods,
+            "per_period_sharpe": dsr.per_period_sharpe,
+            "annualized_sharpe": dsr.annualized_sharpe,
+            "sr_threshold": dsr.sr_threshold,
+            "skewness": dsr.skewness,
+            "kurtosis": dsr.kurtosis
+        }),
+    ))
+}
+
 fn check_evidence_coverage(claims_path: &Path, root: &Path) -> Result<Value> {
     let claims: Vec<Value> = serde_json::from_str(&fs::read_to_string(claims_path)?)?;
     let mut issues = Vec::new();
@@ -156,4 +221,24 @@ mod tests {
     #[test] fn metrics_good_and_bad() -> Result<()> { let root=root(); fs::create_dir_all(&root)?; fs::write(root.join("e.csv"), "gross_return,net_return,net_equity,turnover,cost,n_trades\n0.1,0.099,1.099,1,0.001,1\n")?; let actual=sharpe_ratio(&[0.1],252.0); fs::write(root.join("good.json"), format!("{{\"gross_sharpe\":{actual},\"net_sharpe\":0,\"max_drawdown\":0,\"turnover\":1}}"))?; fs::write(root.join("bad.json"), "{\"gross_sharpe\":99,\"net_sharpe\":99,\"max_drawdown\":99,\"turnover\":99}")?; assert!(recompute_metrics(&root.join("e.csv"),&root.join("good.json"),0.02)?["passed"].as_bool().unwrap()); assert!(!recompute_metrics(&root.join("e.csv"),&root.join("bad.json"),0.02)?["passed"].as_bool().unwrap()); Ok(()) }
     #[test] fn split_integrity_good_and_bad() -> Result<()> { let root=root(); fs::create_dir_all(&root)?; fs::write(root.join("good.json"), "{\"train_window\":{\"start\":\"2020-01-01\",\"end\":\"2020-01-10\"},\"test_window\":{\"start\":\"2020-01-11\",\"end\":\"2020-01-20\"},\"out_of_sample\":{}}")?; fs::write(root.join("bad.json"), "{\"train_window\":{\"start\":\"2020-01-01\",\"end\":\"2020-01-15\"},\"test_window\":{\"start\":\"2020-01-10\",\"end\":\"2020-01-20\"}}")?; assert!(check_split_integrity(&root.join("good.json"))?["passed"].as_bool().unwrap()); assert!(!check_split_integrity(&root.join("bad.json"))?["passed"].as_bool().unwrap()); Ok(()) }
     #[test] fn multiple_testing_good_and_bad() -> Result<()> { let root=root(); fs::create_dir_all(&root)?; fs::write(root.join("good.json"), "{\"n_tests\":50,\"correction\":\"Bonferroni\"}")?; fs::write(root.join("bad.json"), "{\"n_tests\":50,\"claim\":\"best of 50\"}")?; assert!(check_multiple_testing(&root.join("good.json"))?["passed"].as_bool().unwrap()); assert!(!check_multiple_testing(&root.join("bad.json"))?["passed"].as_bool().unwrap()); Ok(()) }
+    #[test]
+    fn dsr_gate_rejects_noise_and_accepts_strong_signal() -> Result<()> {
+        let root = root();
+        fs::create_dir_all(&root)?;
+        let mut csv_noise = String::from("date,gross_return,net_return,excess_return,net_equity,turnover,cost,n_trades\n");
+        let mut csv_strong = String::from("date,gross_return,net_return,excess_return,net_equity,turnover,cost,n_trades\n");
+        for i in 0..500 {
+            let r_noise = if i % 2 == 0 { 0.005 } else { -0.0049 };
+            let r_strong = if i % 2 == 0 { 0.008 } else { -0.003 };
+            csv_noise.push_str(&format!("2020-01-{:02},{r_noise},{r_noise},{r_noise},1.0,0.0,0.0,0\n", (i % 28) + 1));
+            csv_strong.push_str(&format!("2020-01-{:02},{r_strong},{r_strong},{r_strong},1.0,0.0,0.0,0\n", (i % 28) + 1));
+        }
+        fs::write(root.join("noise.csv"), csv_noise)?;
+        fs::write(root.join("strong.csv"), csv_strong)?;
+        let res_noise = check_dsr(&root.join("noise.csv"), 50, 0.95, None, None)?;
+        let res_strong = check_dsr(&root.join("strong.csv"), 50, 0.95, None, None)?;
+        assert!(!res_noise["passed"].as_bool().unwrap());
+        assert!(res_strong["passed"].as_bool().unwrap());
+        Ok(())
+    }
 }
