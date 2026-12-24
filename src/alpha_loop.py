@@ -6,10 +6,13 @@ import argparse
 import csv
 import json
 import math
+import os
 import random
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -204,6 +207,78 @@ def propose_llm_candidate(
         f"Already tried (do not repeat): {json.dumps(tried_list[-12:])}\n"
         f"Recent in-sample trials: {json.dumps(summary)}\n"
     )
+    if llm_backend == "openrouter":
+        api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("OPENROUTER_API_KEY environment variable is not set")
+        model = llm_model or "nvidia/nemotron-3.5-super-vl:free"
+        payload = json.dumps(
+            {
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.4,
+            }
+        ).encode("utf-8")
+        last_err = "unknown error"
+        for attempt in range(1, 6):
+            t0 = time.perf_counter()
+            req = urllib.request.Request(
+                "https://openrouter.ai/api/v1/chat/completions",
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                wall = time.perf_counter() - t0
+            except urllib.error.HTTPError as exc:
+                err_body = exc.read().decode("utf-8", errors="replace")[:200]
+                last_err = f"HTTP {exc.code} on attempt {attempt}: {err_body}"
+                time.sleep(min(30, 2 ** attempt))
+                continue
+            except Exception as exc:
+                last_err = f"request error on attempt {attempt}: {exc}"
+                time.sleep(min(30, 2 ** attempt))
+                continue
+
+            choices = body.get("choices") or []
+            text = (choices[0].get("message") or {}).get("content", "") if choices else ""
+            usage = body.get("usage") or {}
+            tokens_in = float(usage.get("prompt_tokens", 0) or 0)
+            tokens_out = float(usage.get("completion_tokens", 0) or 0)
+            cost_usd = float(usage.get("cost", 0) or 0)
+
+            start, end = text.find("{"), text.rfind("}")
+            if start != -1 and end > start:
+                try:
+                    raw = json.loads(text[start : end + 1])
+                    spec = FactorSpec(
+                        family=str(raw.get("family", "momentum")),
+                        lookback=max(2, min(60, int(raw.get("lookback", 5)))),
+                        top_frac=max(0.05, min(0.30, float(raw.get("top_frac", 0.10)))),
+                        rebalance_days=max(1, min(30, int(raw.get("rebalance_days", 5)))),
+                        long_only=bool(raw.get("long_only", False)),
+                    )
+                    if spec.key() not in tried:
+                        return spec, {
+                            "wall_sec": wall,
+                            "llm_ok": 1.0,
+                            "tokens_in": tokens_in,
+                            "tokens_out": tokens_out,
+                            "cost_usd": cost_usd,
+                        }
+                    last_err = f"duplicate spec {spec.key()} on attempt {attempt}"
+                except (json.JSONDecodeError, ValueError, TypeError) as exc:
+                    last_err = f"parse error on attempt {attempt}: {exc}"
+            else:
+                last_err = f"no JSON object in output on attempt {attempt}"
+            time.sleep(min(30, 2 ** attempt))
+        raise RuntimeError(f"OpenRouter proposal failed after 5 attempts: {last_err}")
+
     if llm_backend == "opencode":
         model = llm_model or "opencode/deepseek-v4.1-flash-free"
         cmd = ["opencode", "run", "--standalone", "--model", model, "--format", "json", "--archived", prompt]
@@ -470,7 +545,7 @@ def main() -> None:
     p_search.add_argument("--signal-level", choices=["none", "weak", "medium", "strong"], default="medium")
     p_search.add_argument("--max-trials", type=int, default=15)
     p_search.add_argument("--agent-mode", choices=["heuristic", "llm"], default="heuristic")
-    p_search.add_argument("--llm-backend", choices=["opencode", "codex"], default="opencode")
+    p_search.add_argument("--llm-backend", choices=["openrouter", "opencode", "codex"], default="openrouter")
     p_search.add_argument("--llm-model", default=None)
     p_search.add_argument("--out", type=Path, default=ROOT / "artifacts" / "alpha_loop")
 
