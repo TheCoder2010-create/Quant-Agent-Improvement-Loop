@@ -1,0 +1,44 @@
+{
+  "seed": 42,
+  "signal_level": "strong",
+  "agent_mode": "llm",
+  "llm_backend": "openrouter",
+  "llm_model": null,
+  "train_end": "0053-01-13",
+  "n_trials": 1,
+  "llm_ok_count": 1,
+  "total_llm_wall_sec": 3.49372429999994,
+  "total_tokens_in": 116.0,
+  "total_tokens_out": 207.0,
+  "total_cost_usd": 0.0,
+  "trials": [
+    {
+      "factor": {
+        "family": "vol_adj_momentum",
+        "lookback": 20,
+        "top_frac": 0.15,
+        "rebalance_days": 10,
+        "long_only": true,
+        "vol_window": 20
+      },
+      "in_sample": {
+        "gross_sharpe": 1.4010843405467601,
+        "net_sharpe": 1.2944450702683137,
+        "max_drawdown": -0.014065342086890253,
+        "turnover": 116.70235452919495,
+        "cost_drag": 0.0700214127175168,
+        "n_trades": 7534
+      },
+      "out_of_sample": {
+        "gross_sharpe": 6.435660892859622,
+        "net_sharpe": 5.865234827049666,
+        "max_drawdown": -0.01180641190926579,
+        "turnover": 45.439539936609904,
+        "cost_drag": 0.027263723961965903,
+        "n_trades": 3104
+      },
+      "equity_csv": "artifacts\\openrouter_smoke\\strong_seed42\\trial_01\\backtest\\equity_curve.csv",
+      "trial_id": 1
+    }
+  ]
+}
