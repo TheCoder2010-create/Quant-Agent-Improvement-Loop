@@ -10,3 +10,4 @@ data/dataroom/planted/
 data/dataroom/*.csv
 artifacts/alpha_loop*/
 artifacts/opencode_smoke/
+artifacts/openrouter_smoke/
